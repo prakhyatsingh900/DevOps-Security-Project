@@ -1,0 +1,148 @@
+pipeline {
+    agent any
+    
+    environment {
+        TRIVY_VERSION = '0.48.0'
+    }
+    
+    stages {
+        stage('Checkout') {
+            steps {
+                echo 'Checking out source code...'
+                checkout scm
+            }
+        }
+        
+        stage('Install Trivy') {
+            steps {
+                script {
+                    echo 'Installing Trivy security scanner...'
+                    sh '''
+                        # Check if trivy is already installed
+                        if ! command -v trivy &> /dev/null; then
+                            wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | apt-key add -
+                            echo "deb https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | tee -a /etc/apt/sources.list.d/trivy.list
+                            apt-get update
+                            apt-get install -y trivy
+                        fi
+                        trivy --version
+                    '''
+                }
+            }
+        }
+        
+        stage('Infrastructure Security Scan') {
+            steps {
+                script {
+                    echo '========================================='
+                    echo 'SCANNING TERRAFORM CODE FOR VULNERABILITIES'
+                    echo '========================================='
+                    
+                    def scanResult = sh(
+                        script: '''
+                            cd terraform
+                            trivy config . --severity HIGH,CRITICAL --format table --exit-code 1
+                        ''',
+                        returnStatus: true
+                    )
+                    
+                    if (scanResult != 0) {
+                        echo '❌ SECURITY VULNERABILITIES DETECTED!'
+                        echo '========================================='
+                        echo 'DETAILED VULNERABILITY REPORT:'
+                        echo '========================================='
+                        
+                        sh '''
+                            cd terraform
+                            trivy config . --severity HIGH,CRITICAL --format table
+                        '''
+                        
+                        echo ''
+                        echo '========================================='
+                        echo '🚨 PIPELINE FAILED DUE TO SECURITY ISSUES'
+                        echo '========================================='
+                        echo 'ACTION REQUIRED:'
+                        echo '1. Copy the vulnerability report above'
+                        echo '2. Use AI (ChatGPT/Claude) to analyze and fix'
+                        echo '3. Update Terraform code with fixes'
+                        echo '4. Re-run pipeline'
+                        echo '========================================='
+                        
+                        error('Security vulnerabilities found in infrastructure code')
+                    } else {
+                        echo '✅ No critical security vulnerabilities found!'
+                    }
+                }
+            }
+        }
+        
+        stage('Terraform Validation') {
+            steps {
+                script {
+                    echo 'Validating Terraform configuration...'
+                    sh '''
+                        cd terraform
+                        terraform init
+                        terraform validate
+                    '''
+                }
+            }
+        }
+        
+        stage('Terraform Plan') {
+            steps {
+                script {
+                    echo 'Running Terraform plan...'
+                    sh '''
+                        cd terraform
+                        terraform plan -out=tfplan
+                    '''
+                }
+            }
+        }
+        
+        stage('Approval for Apply') {
+            steps {
+                script {
+                    echo 'Terraform plan completed successfully!'
+                    echo 'Manual approval required before applying changes.'
+                    input message: 'Do you want to apply the Terraform changes?', ok: 'Apply'
+                }
+            }
+        }
+        
+        stage('Terraform Apply') {
+            steps {
+                script {
+                    echo 'Applying Terraform changes...'
+                    sh '''
+                        cd terraform
+                        terraform apply tfplan
+                    '''
+                }
+            }
+        }
+    }
+    
+    post {
+        success {
+            echo '========================================='
+            echo '✅ PIPELINE COMPLETED SUCCESSFULLY!'
+            echo '========================================='
+            echo 'All security checks passed'
+            echo 'Infrastructure deployed successfully'
+            echo '========================================='
+        }
+        failure {
+            echo '========================================='
+            echo '❌ PIPELINE FAILED!'
+            echo '========================================='
+            echo 'Check the console output for details'
+            echo '========================================='
+        }
+        always {
+            echo 'Cleaning up...'
+            sh 'rm -f terraform/tfplan || true'
+        }
+    }
+}
