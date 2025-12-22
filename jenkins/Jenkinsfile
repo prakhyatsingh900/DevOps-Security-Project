@@ -54,12 +54,14 @@ pipeline {
                     sh '''
                         cd terraform
                         cat > .trivyignore <<'EOF'
-# Acceptable for public web servers:
-# HTTP/HTTPS egress needed for package updates
-AVD-AWS-0104
-# Public subnet needed for web server accessibility  
-AVD-AWS-0164
-EOF
+                    # Acceptable for public web servers:
+                    # HTTP/HTTPS egress needed for package updates
+                    AVD-AWS-0104
+                    # Public subnet needed for web server accessibility  
+                    AVD-AWS-0164
+                    # HTTP/HTTPS ingress needed for public website access
+                    AVD-AWS-0107
+                    EOF
                     '''
                     
                     def scanResult = sh(
