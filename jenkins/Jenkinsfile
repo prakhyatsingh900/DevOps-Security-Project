@@ -12,33 +12,18 @@ pipeline {
         }
         
         stage('Verify Tools') {
-            steps {
-                script {
-                    echo '========================================='
-                    echo 'STAGE 2: Verifying Required Tools'
-                    echo '========================================='
-                    sh '''
-                        echo "Checking Trivy..."
-                        trivy --version || echo "Trivy not found, installing..."
-                        
-                        if ! command -v trivy &> /dev/null; then
-                            cd /tmp
-                            wget -q https://github.com/aquasecurity/trivy/releases/download/v0.48.3/trivy_0.48.3_Linux-64bit.tar.gz
-                            tar zxf trivy_0.48.3_Linux-64bit.tar.gz
-                            mv trivy /usr/local/bin/
-                            chmod +x /usr/local/bin/trivy
-                            rm trivy_0.48.3_Linux-64bit.tar.gz
-                        fi
-                        
-                        echo "Checking Terraform..."
-                        terraform --version
-                        
-                        echo ""
-                        echo "✅ All tools ready!"
-                    '''
-                }
-            }
+    steps {
+        script {
+            echo '========================================='
+            echo 'STAGE 2: Verifying Required Tools'
+            echo '========================================='
+            sh '''
+                trivy --version
+                terraform version
+            '''
         }
+    }
+}
         
         stage('Infrastructure Security Scan') {
             steps {
